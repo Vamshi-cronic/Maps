@@ -1,3 +1,5 @@
+'use client';
+
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { MapView } from '@/components/map-view';
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
