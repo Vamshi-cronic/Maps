@@ -34,6 +34,15 @@ export type TempZone = {
   radius: number;
 };
 
+const MapView = dynamic(() => import('@/components/map-view'), {
+  loading: () => (
+    <div className="flex h-screen w-screen items-center justify-center">
+      <Loader2 className="h-8 w-8 animate-spin" />
+    </div>
+  ),
+  ssr: false,
+});
+
 
 export default function Home() {
   const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
@@ -46,20 +55,6 @@ export default function Home() {
   
   const { toast } = useToast();
   const alertTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-
-  const MapView = useMemo(
-    () =>
-      dynamic(() => import('@/components/map-view'), {
-        loading: () => (
-          <div className="flex h-screen w-screen items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin" />
-          </div>
-        ),
-        ssr: false,
-      }),
-    []
-  );
 
   useEffect(() => {
     if (!navigator.geolocation) {

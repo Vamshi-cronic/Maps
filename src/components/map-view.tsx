@@ -29,7 +29,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { LatLngExpression } from 'leaflet';
-import { useEffect } from 'react';
+import { useEffect, memo } from 'react';
 
 export interface MapViewProps {
   userLocation: Coordinates | null;
@@ -53,12 +53,10 @@ function UserMarker({ position }: { position: LatLngExpression }) {
   }, [position, map]);
 
   return (
-    <Marker position={position}>
-       {/* Using a simple div for marker to avoid icon issues with leaflet in react. */}
-       <div className="relative">
-          <div className="user-marker-pulse"></div>
-          <div className="user-marker-dot"></div>
-        </div>
+    <Marker position={position} icon={new (require('leaflet')).DivIcon({
+      className: 'user-marker-container',
+      html: `<div class="relative"><div class="user-marker-pulse"></div><div class="user-marker-dot"></div></div>`
+    })}>
     </Marker>
   );
 }
@@ -70,6 +68,80 @@ function MapEvents({ onClick }: { onClick: (c: Coordinates) => void }) {
     },
   });
   return null;
+}
+
+const MapElements = memo(function MapElements({
+  userLocation,
+  dangerZones,
+  tempZone,
+  handleMapClick,
+  removeDangerZone
+}: {
+  userLocation: Coordinates | null;
+  dangerZones: DangerZone[];
+  tempZone: TempZone | null;
+  handleMapClick: (coords: Coordinates) => void;
+  removeDangerZone: (id: string) => void;
+
+}) {
+  return (
+    <>
+      {userLocation && <UserMarker position={[userLocation.lat, userLocation.lng]} />}
+
+      {dangerZones.map((zone) => (
+        <Circle
+          key={zone.id}
+          center={[zone.lat, zone.lng]}
+          radius={zone.radius}
+          pathOptions={{ color: 'hsl(var(--accent))', fillColor: 'hsl(var(--accent))', fillOpacity: 0.3 }}
+        >
+          <Popup>
+            <div className="flex flex-col gap-2 w-40">
+              <p className="font-semibold text-base">Danger Zone</p>
+              {zone.description && <p className="text-sm">{zone.description}</p>}
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => removeDangerZone(zone.id)}
+              >
+                <Trash2 className="mr-2 h-4 w-4" /> Remove
+              </Button>
+            </div>
+          </Popup>
+        </Circle>
+      ))}
+
+      {tempZone && (
+         <Circle
+          center={[tempZone.lat, tempZone.lng]}
+          radius={tempZone.radius}
+          pathOptions={{ color: 'hsl(var(--accent))', fillColor: 'hsl(var(--accent))', fillOpacity: 0.3 }}
+        />
+      )}
+
+      <MapEvents onClick={handleMapClick} />
+    </>
+  )
+});
+
+
+function MapWrapper({ children }: { children: React.ReactNode }) {
+  const mapCenter: LatLngExpression = [37.7749, -122.4194];
+
+  return (
+     <MapContainer
+        center={mapCenter}
+        zoom={13}
+        scrollWheelZoom={true}
+        className="h-full w-full z-0"
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        {children}
+    </MapContainer>
+  )
 }
 
 export default function MapView({
@@ -86,57 +158,18 @@ export default function MapView({
   setTempZone,
   removeDangerZone,
 }: MapViewProps) {
-  const mapCenter: LatLngExpression = userLocation
-    ? [userLocation.lat, userLocation.lng]
-    : [37.7749, -122.4194];
-
+  
   return (
     <>
-      <MapContainer
-        center={mapCenter}
-        zoom={13}
-        scrollWheelZoom={true}
-        className="h-full w-full z-0"
-      >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+      <MapWrapper>
+        <MapElements 
+          userLocation={userLocation}
+          dangerZones={dangerZones}
+          tempZone={tempZone}
+          handleMapClick={handleMapClick}
+          removeDangerZone={removeDangerZone}
         />
-        {userLocation && <UserMarker position={[userLocation.lat, userLocation.lng]} />}
-
-        {dangerZones.map((zone) => (
-          <Circle
-            key={zone.id}
-            center={[zone.lat, zone.lng]}
-            radius={zone.radius}
-            pathOptions={{ color: 'hsl(var(--accent))', fillColor: 'hsl(var(--accent))', fillOpacity: 0.3 }}
-          >
-            <Popup>
-              <div className="flex flex-col gap-2 w-40">
-                <p className="font-semibold text-base">Danger Zone</p>
-                {zone.description && <p className="text-sm">{zone.description}</p>}
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => removeDangerZone(zone.id)}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" /> Remove
-                </Button>
-              </div>
-            </Popup>
-          </Circle>
-        ))}
-
-        {tempZone && (
-           <Circle
-            center={[tempZone.lat, tempZone.lng]}
-            radius={tempZone.radius}
-            pathOptions={{ color: 'hsl(var(--accent))', fillColor: 'hsl(var(--accent))', fillOpacity: 0.3 }}
-          />
-        )}
-        
-        <MapEvents onClick={handleMapClick} />
-      </MapContainer>
+      </MapWrapper>
 
       <Card className="absolute top-4 right-4 max-w-sm w-full z-[1000]">
         <CardHeader>

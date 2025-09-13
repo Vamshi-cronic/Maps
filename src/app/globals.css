@@ -117,4 +117,10 @@ body {
   .leaflet-container {
     @apply font-body;
   }
+
+  .user-marker-container {
+    position: relative;
+    width: 0;
+    height: 0;
+  }
 }
