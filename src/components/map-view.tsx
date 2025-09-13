@@ -5,8 +5,8 @@ import {
   Map,
   AdvancedMarker,
   useMap,
-  Circle,
 } from '@vis.gl/react-google-maps';
+import {Circle} from './google-maps/circle';
 import { haversineDistance, type Coordinates } from '@/lib/location';
 import { suggestDangerZones } from '@/app/actions';
 
@@ -233,7 +233,7 @@ export function MapView() {
           (zone) =>
             zone && (
               <Circle
-                key={zone.id ?? 'temp'}
+                key={(zone as DangerZone).id ?? 'temp'}
                 center={{ lat: zone.lat, lng: zone.lng }}
                 radius={zone.radius}
                 fillColor="hsl(var(--accent))"
