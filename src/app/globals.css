@@ -112,4 +112,9 @@ body {
       opacity: 0;
     }
   }
+
+  /* Leaflet overrides */
+  .leaflet-container {
+    @apply font-body;
+  }
 }

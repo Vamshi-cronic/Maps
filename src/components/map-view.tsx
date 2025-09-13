@@ -1,12 +1,18 @@
 'use client';
 
+import 'leaflet/dist/leaflet.css';
+import 'leaflet-defaulticon-compatibility/dist/leaflet-defaulticon-compatibility.css';
+import 'leaflet-defaulticon-compatibility';
+
 import { useState, useEffect, useRef } from 'react';
 import {
-  Map,
-  AdvancedMarker,
+  MapContainer,
+  TileLayer,
+  Marker,
   useMap,
-} from '@vis.gl/react-google-maps';
-import {Circle} from './google-maps/circle';
+  Circle,
+  useMapEvents,
+} from 'react-leaflet';
 import { haversineDistance, type Coordinates } from '@/lib/location';
 import { suggestDangerZones } from '@/app/actions';
 
@@ -32,6 +38,7 @@ import {
   Save,
 } from 'lucide-react';
 import { Badge } from './ui/badge';
+import type { LatLngExpression } from 'leaflet';
 
 interface DangerZone extends Coordinates {
   id: string;
@@ -44,6 +51,32 @@ interface TempZone extends Coordinates {
   radius: number;
 }
 
+function UserMarker({ position }: { position: LatLngExpression }) {
+  const map = useMap();
+  useEffect(() => {
+    map.flyTo(position, 13);
+  }, [position, map]);
+
+  return (
+    <Marker position={position}>
+       {/* Using a simple div for marker to avoid icon issues with leaflet in react. */}
+       <div className="relative">
+          <div className="user-marker-pulse"></div>
+          <div className="user-marker-dot"></div>
+        </div>
+    </Marker>
+  );
+}
+
+function MapEvents({ onClick }: { onClick: (c: Coordinates) => void }) {
+  useMapEvents({
+    click(e) {
+      onClick({ lat: e.latlng.lat, lng: e.latlng.lng });
+    },
+  });
+  return null;
+}
+
 export function MapView() {
   const [userLocation, setUserLocation] = useState<Coordinates | null>(null);
   const [dangerZones, setDangerZones] = useState<DangerZone[]>([]);
@@ -52,11 +85,8 @@ export function MapView() {
   const [isInsideDangerZone, setIsInsideDangerZone] = useState(false);
   const [showAlert, setShowAlert] = useState(false);
   const [isLoadingAiSuggestions, setIsLoadingAiSuggestions] = useState(false);
-  const [mapCenter, setMapCenter] = useState<Coordinates>({
-    lat: 37.7749,
-    lng: -122.4194,
-  });
-  const map = useMap();
+  const mapCenter: LatLngExpression = [37.7749, -122.4194];
+
   const { toast } = useToast();
   const alertTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -77,9 +107,6 @@ export function MapView() {
           lng: position.coords.longitude,
         };
         setUserLocation(newLocation);
-        if (!userLocation) {
-          setMapCenter(newLocation);
-        }
       },
       () => {
         toast({
@@ -95,7 +122,7 @@ export function MapView() {
     );
 
     return () => navigator.geolocation.clearWatch(watchId);
-  }, [toast, userLocation]);
+  }, [toast]);
 
   useEffect(() => {
     if (userLocation) {
@@ -120,17 +147,11 @@ export function MapView() {
     }
   }, [userLocation, dangerZones, isInsideDangerZone]);
 
-  useEffect(() => {
-    if (map && mapCenter) {
-      map.panTo(mapCenter);
-    }
-  }, [map, mapCenter]);
-
-  const handleMapClick = (e: google.maps.MapMouseEvent) => {
-    if (isAddingZone && e.latLng) {
+  const handleMapClick = (coords: Coordinates) => {
+    if (isAddingZone) {
       setTempZone({
-        lat: e.latLng.lat(),
-        lng: e.latLng.lng(),
+        lat: coords.lat,
+        lng: coords.lng,
         radius: 500,
       });
     }
@@ -211,42 +232,39 @@ export function MapView() {
 
   return (
     <div className="relative h-screen w-screen">
-      <Map
-        mapId="safe-route-navigator-map"
+      <MapContainer
+        center={mapCenter}
+        zoom={13}
+        scrollWheelZoom={true}
         className="h-full w-full"
-        defaultCenter={mapCenter}
-        defaultZoom={13}
-        gestureHandling={'greedy'}
-        disableDefaultUI={true}
-        onClick={handleMapClick}
       >
-        {userLocation && (
-          <AdvancedMarker position={userLocation}>
-            <div className="relative">
-              <div className="user-marker-pulse"></div>
-              <div className="user-marker-dot"></div>
-            </div>
-          </AdvancedMarker>
-        )}
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+        />
+        {userLocation && <UserMarker position={[userLocation.lat, userLocation.lng]} />}
 
-        {[...dangerZones, tempZone].map(
-          (zone) =>
-            zone && (
-              <Circle
-                key={(zone as DangerZone).id ?? 'temp'}
-                center={{ lat: zone.lat, lng: zone.lng }}
-                radius={zone.radius}
-                fillColor="hsl(var(--accent))"
-                fillOpacity={0.3}
-                strokeColor="hsl(var(--accent))"
-                strokeOpacity={0.8}
-                strokeWeight={2}
-              />
-            )
-        )}
-      </Map>
+        {dangerZones.map((zone) => (
+          <Circle
+            key={zone.id}
+            center={[zone.lat, zone.lng]}
+            radius={zone.radius}
+            pathOptions={{ color: 'hsl(var(--accent))', fillColor: 'hsl(var(--accent))', fillOpacity: 0.3 }}
+          />
+        ))}
 
-      <Card className="absolute top-4 right-4 max-w-sm w-full">
+        {tempZone && (
+           <Circle
+            center={[tempZone.lat, tempZone.lng]}
+            radius={tempZone.radius}
+            pathOptions={{ color: 'hsl(var(--accent))', fillColor: 'hsl(var(--accent))', fillOpacity: 0.3 }}
+          />
+        )}
+        
+        <MapEvents onClick={handleMapClick} />
+      </MapContainer>
+
+      <Card className="absolute top-4 right-4 max-w-sm w-full z-[1000]">
         <CardHeader>
           <CardTitle>Controls</CardTitle>
         </CardHeader>
@@ -318,7 +336,7 @@ export function MapView() {
       </Card>
       
       {isInsideDangerZone && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2">
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-[1000]">
             <Badge variant="destructive" className="text-base py-2 px-4 shadow-lg animate-pulse">
                 <AlertTriangle className="mr-2 h-5 w-5"/>
                 You are in a danger zone!
@@ -327,7 +345,7 @@ export function MapView() {
       )}
 
       {!userLocation && (
-        <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center">
+        <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center z-[1001]">
           <div className="flex items-center gap-2 text-foreground">
             <Loader2 className="h-5 w-5 animate-spin" />
             <span>Getting your location...</span>
